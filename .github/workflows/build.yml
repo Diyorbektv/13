@@ -203,7 +203,8 @@ jobs:
           if os.path.exists("icon.png"):
               im = Image.open("icon.png").convert("RGB").resize((192, 192))
               im.save("app/src/main/res/drawable/icon.png")
-          else:
+                    else:
+              def get_font(size):
                   for p in ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
                             "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"):
                       if os.path.exists(p): return ImageFont.truetype(p, size)
@@ -213,6 +214,7 @@ jobs:
               d.rectangle([0, 176, 192, 192], fill=(56, 189, 248))
               d.text((22, 62), "UY-13", font=get_font(48), fill=(255, 255, 255))
               icon.save("app/src/main/res/drawable/icon.png")
+
 
           vcode = os.environ.get("VER_CODE", "8")
           ns = base64.b64decode("aHR0cDovL3NjaGVtYXMuYW5kcm9pZC5jb20vYXBrL3Jlcy9hbmRyb2lk").decode("utf-8")
