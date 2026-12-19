@@ -203,7 +203,7 @@ jobs:
           if os.path.exists("icon.png"):
               im = Image.open("icon.png").convert("RGB").resize((192, 192))
               im.save("app/src/main/res/drawable/icon.png")
-                    else:
+          else:
               def get_font(size):
                   for p in ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
                             "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"):
