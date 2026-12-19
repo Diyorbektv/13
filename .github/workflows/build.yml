@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version_code:
-        description: 'Versiya raqami (har yangilaganda 1 taga oshiring: 5, 6, 7...)'
+        description: 'Versiya raqami (har yangilaganda 1 taga oshiring: 6, 7, 8...)'
         required: true
-        default: '5'
+        default: '6'
 
 jobs:
   build:
@@ -18,14 +18,38 @@ jobs:
       - name: Install Pillow
         run: python3 -m pip install --quiet pillow || python3 -m pip install --quiet --break-system-packages pillow
 
-      - name: Download Three.js, GLTFLoader & Real 3D Models (.GLB)
+      - name: Download Offline Scripts & 3D Models
         run: |
           mkdir -p app/src/main/assets
           cp index.html app/src/main/assets/index.html
-          curl -sL https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js -o app/src/main/assets/three.min.js
-          curl -sL https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js -o app/src/main/assets/GLTFLoader.js
-          curl -sL https://raw.githubusercontent.com/mrdoob/three.js/r128/examples/models/gltf/Soldier.glb -o app/src/main/assets/soldier.glb
-          curl -sL https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models/master/2.0/CesiumMilkTruck/glTF-Binary/CesiumMilkTruck.glb -o app/src/main/assets/car.glb
+          cp -r assets/* app/src/main/assets/ 2>/dev/null || true
+          python3 - << 'PY'
+          import urllib.request, base64
+
+          b64_urls = {
+              "three.min.js": "aHR0cHM6Ly9jZG5qcy5jbG91ZGZsYXJlLmNvbS9hamF4L2xpYnMvdGhyZWUuanMvcjEyOC90aHJlZS5taW4uanM=",
+              "RoomEnvironment.js": "aHR0cHM6Ly9jZG4uanNkZWxpdnIubmV0L25wbS90aHJlZUAwLjEyOC4wL2V4YW1wbGVzL2pzL2Vudmlyb25tZW50cy9Sb29tRW52aXJvbm1lbnQuanM=",
+              "GLTFLoader.js": "aHR0cHM6Ly9jZG4uanNkZWxpdnIubmV0L25wbS90aHJlZUAwLjEyOC4wL2V4YW1wbGVzL2pzL2xvYWRlcnMvR0xURkxvYWRlci5qcw==",
+              "SkeletonUtils.js": "aHR0cHM6Ly9jZG4uanNkZWxpdnIubmV0L25wbS90aHJlZUAwLjEyOC4wL2V4YW1wbGVzL2pzL3V0aWxzL1NrZWxldG9uVXRpbHMuanM=",
+              "soldier.glb": "aHR0cHM6Ly9yYXcuZ2l0aHVidXNlcmNvbnRlbnQuY29tL21yZG9vYi90aHJlZS5qcy9yMTI4L2V4YW1wbGVzL21vZGVscy9nbHRmL1NvbGRpZXIuZ2xi",
+              "car.glb": "aHR0cHM6Ly9yYXcuZ2l0aHVidXNlcmNvbnRlbnQuY29tL0tocm9ub3NHcm91cC9nbFRGLVNhbXBsZS1Nb2RlbHMvbWFzdGVyLzIuMC9DZXNpdW1NaWxrVHJ1Y2svZ2xURi1CaW5hcnkvQ2VzaXVtTWlsa1RydWNrLmdsYg=="
+          }
+
+          for name, enc in b64_urls.items():
+              url = base64.b64decode(enc).decode("utf-8")
+              print("Downloading:", name)
+              urllib.request.urlretrieve(url, "app/src/main/assets/" + name)
+
+          with open("app/src/main/assets/index.html", "r", encoding="utf-8") as f:
+              html = f.read()
+
+          html = html.replace('src="/', 'src="./')
+          html = html.replace('"/soldier.glb"', '"./soldier.glb"').replace("'/soldier.glb'", "'./soldier.glb'")
+          html = html.replace('"/car.glb"', '"./car.glb"').replace("'/car.glb'", "'./car.glb'")
+
+          with open("app/src/main/assets/index.html", "w", encoding="utf-8") as f:
+              f.write(html)
+          PY
 
       - name: Restore or Create Persistent Keystore
         uses: actions/cache@v4
@@ -38,7 +62,7 @@ jobs:
           VER_CODE: ${{ github.event.inputs.version_code }}
         run: |
           python3 - << 'PY'
-          import os
+          import os, base64
           from PIL import Image, ImageDraw, ImageFont
 
           os.makedirs("app/src/main/java/uz/diyorbektv/br3d", exist_ok=True)
@@ -61,9 +85,10 @@ jobs:
               d.text((22, 62), "UY-13", font=get_font(48), fill=(255, 255, 255))
               icon.save("app/src/main/res/drawable/icon.png")
 
-          vcode = os.environ.get("VER_CODE", "5")
+          vcode = os.environ.get("VER_CODE", "6")
+          ns = base64.b64decode("aHR0cDovL3NjaGVtYXMuYW5kcm9pZC5jb20vYXBrL3Jlcy9hbmRyb2lk").decode("utf-8")
           manifest = f'''<?xml version="1.0" encoding="utf-8"?>
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+          <manifest xmlns:android="{ns}"
               package="uz.diyorbektv.br3d"
               android:versionCode="{vcode}"
               android:versionName="1.{vcode}">
@@ -87,8 +112,10 @@ jobs:
           import android.app.Activity;
           import android.os.Bundle;
           import android.view.View;
+          import android.webkit.WebChromeClient;
           import android.webkit.WebSettings;
           import android.webkit.WebView;
+          import android.webkit.WebViewClient;
 
           public class MainActivity extends Activity {
               @Override
@@ -103,6 +130,8 @@ jobs:
                   s.setAllowFileAccessFromFileURLs(true);
                   s.setAllowUniversalAccessFromFileURLs(true);
                   s.setMediaPlaybackRequiresUserGesture(false);
+                  wv.setWebChromeClient(new WebChromeClient());
+                  wv.setWebViewClient(new WebViewClient());
                   wv.loadUrl("file:///android_asset/index.html");
                   setContentView(wv);
                   getWindow().getDecorView().setSystemUiVisibility(
@@ -121,7 +150,7 @@ jobs:
           javac -source 1.8 -target 1.8 -bootclasspath "$JAR" -d build/classes app/src/main/java/uz/diyorbektv/br3d/MainActivity.java
           "$BUILD_TOOLS/d8" --lib "$JAR" --output build/dex $(find build/classes -name "*.class")
           "$BUILD_TOOLS/aapt2" compile --dir app/src/main/res -o build/res.zip
-          "$BUILD_TOOLS/aapt2" link -o build/unsigned.apk -I "$JAR" --manifest app/src/main/AndroidManifest.xml -A app/src/main/assets -R build/res.zip
+          "$BUILD_TOOLS/aapt2" link -0 .glb -0 .js -o build/unsigned.apk -I "$JAR" --manifest app/src/main/AndroidManifest.xml -A app/src/main/assets -R build/res.zip
           cd build/dex && zip -u ../unsigned.apk classes.dex && cd ../..
           "$BUILD_TOOLS/zipalign" -f 4 build/unsigned.apk build/aligned.apk
 
