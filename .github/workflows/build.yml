@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version_code:
-        description: 'Versiya raqami (har yangilaganda 1 taga oshiring: 6, 7, 8...)'
+        description: 'Versiya raqami (har yangilaganda 1 taga oshiring: 7, 8, 9...)'
         required: true
-        default: '6'
+        default: '7'
 
 jobs:
   build:
@@ -47,6 +47,29 @@ jobs:
           html = html.replace('"/soldier.glb"', '"./soldier.glb"').replace("'/soldier.glb'", "'./soldier.glb'")
           html = html.replace('"/car.glb"', '"./car.glb"').replace("'/car.glb'", "'./car.glb'")
 
+          # O'lmas rejim (God Mode) skriptini qo'shish
+          god_mode_script = """
+          <script>
+          setInterval(() => {
+            try {
+              if (typeof hp !== 'undefined' && hp < 100) hp = 100;
+              if (typeof armor !== 'undefined' && armor < 100) armor = 100;
+              if (typeof player !== 'undefined') {
+                if (typeof player.hp !== 'undefined') player.hp = 100;
+                if (typeof player.health !== 'undefined') player.health = 100;
+                if (typeof player.armor !== 'undefined') player.armor = 100;
+              }
+              const hpEl = document.getElementById('hp');
+              const arEl = document.getElementById('armor');
+              if (hpEl) hpEl.textContent = '100';
+              if (arEl) arEl.textContent = '100';
+            } catch(e) {}
+          }, 100);
+          </script>
+          </body>
+          """
+          html = html.replace("</body>", god_mode_script)
+
           with open("app/src/main/assets/index.html", "w", encoding="utf-8") as f:
               f.write(html)
           PY
@@ -85,7 +108,7 @@ jobs:
               d.text((22, 62), "UY-13", font=get_font(48), fill=(255, 255, 255))
               icon.save("app/src/main/res/drawable/icon.png")
 
-          vcode = os.environ.get("VER_CODE", "6")
+          vcode = os.environ.get("VER_CODE", "7")
           ns = base64.b64decode("aHR0cDovL3NjaGVtYXMuYW5kcm9pZC5jb20vYXBrL3Jlcy9hbmRyb2lk").decode("utf-8")
           manifest = f'''<?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="{ns}"
