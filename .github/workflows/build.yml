@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version_code:
-        description: 'Versiya raqami (har yangilaganda 1 taga oshiring: 7, 8, 9...)'
+        description: 'Versiya raqami (har yangilaganda 1 taga oshiring: 8, 9, 10...)'
         required: true
-        default: '7'
+        default: '8'
 
 jobs:
   build:
@@ -47,28 +47,135 @@ jobs:
           html = html.replace('"/soldier.glb"', '"./soldier.glb"').replace("'/soldier.glb'", "'./soldier.glb'")
           html = html.replace('"/car.glb"', '"./car.glb"').replace("'/car.glb'", "'./car.glb'")
 
-          # O'lmas rejim (God Mode) skriptini qo'shish
-          god_mode_script = """
+          mod_script = """
+          <button id="driveBtn" style="display:none; position:fixed; bottom:155px; right:20px; z-index:9; background:#16a34a; color:#fff; padding:12px 18px; border-radius:10px; font-weight:800; font-size:15px; border:2px solid #86efac; box-shadow:0 4px 12px rgba(0,0,0,0.5);">🚗 MINISH</button>
           <script>
-          setInterval(() => {
-            try {
-              if (typeof hp !== 'undefined' && hp < 100) hp = 100;
-              if (typeof armor !== 'undefined' && armor < 100) armor = 100;
-              if (typeof player !== 'undefined') {
-                if (typeof player.hp !== 'undefined') player.hp = 100;
-                if (typeof player.health !== 'undefined') player.health = 100;
-                if (typeof player.armor !== 'undefined') player.armor = 100;
+          (function() {
+            let drivingTruck = null;
+            let carSpeed = 0;
+            let joyX = 0, joyY = 0;
+            const driveBtn = document.getElementById('driveBtn');
+            const joy = document.getElementById('joy');
+
+            if (joy) {
+              joy.addEventListener('touchmove', (e) => {
+                if (!drivingTruck) return;
+                const r = joy.getBoundingClientRect();
+                const t = e.touches[0];
+                joyX = Math.max(-1, Math.min(1, (t.clientX - (r.left + r.width/2)) / (r.width/2)));
+                joyY = Math.max(-1, Math.min(1, (t.clientY - (r.top + r.height/2)) / (r.height/2)));
+              }, { passive: true });
+              joy.addEventListener('touchend', () => { joyX = 0; joyY = 0; });
+            }
+
+            window.addEventListener('keydown', (e) => {
+              if (!drivingTruck) return;
+              if (e.code === 'KeyW' || e.code === 'ArrowUp') joyY = -1;
+              if (e.code === 'KeyS' || e.code === 'ArrowDown') joyY = 1;
+              if (e.code === 'KeyA' || e.code === 'ArrowLeft') joyX = -1;
+              if (e.code === 'KeyD' || e.code === 'ArrowRight') joyX = 1;
+            });
+            window.addEventListener('keyup', (e) => {
+              if (['KeyW','KeyS','ArrowUp','ArrowDown'].includes(e.code)) joyY = 0;
+              if (['KeyA','KeyD','ArrowLeft','ArrowRight'].includes(e.code)) joyX = 0;
+            });
+
+            driveBtn.addEventListener('click', () => {
+              if (drivingTruck) {
+                camera.position.x = drivingTruck.group.position.x + Math.cos(drivingTruck.rotY) * 3.2;
+                camera.position.z = drivingTruck.group.position.z - Math.sin(drivingTruck.rotY) * 3.2;
+                camera.position.y = (typeof groundHeightAt === 'function' ? groundHeightAt(camera.position.x, camera.position.z) : 0) + 1.7;
+                drivingTruck = null;
+                carSpeed = 0;
+                driveBtn.textContent = '🚗 MINISH';
+                driveBtn.style.background = '#16a34a';
+              } else if (typeof truckInstances !== 'undefined') {
+                let nearest = null, minDist = 6.5;
+                truckInstances.forEach(tr => {
+                  const d = Math.hypot(camera.position.x - tr.group.position.x, camera.position.z - tr.group.position.z);
+                  if (d < minDist) { minDist = d; nearest = tr; }
+                });
+                if (nearest) {
+                  drivingTruck = nearest;
+                  driveBtn.textContent = '🚪 TUSHISH';
+                  driveBtn.style.background = '#dc2626';
+                }
               }
-              const hpEl = document.getElementById('hp');
-              const arEl = document.getElementById('armor');
-              if (hpEl) hpEl.textContent = '100';
-              if (arEl) arEl.textContent = '100';
-            } catch(e) {}
-          }, 100);
+            });
+
+            setInterval(() => {
+              try {
+                if (typeof hp !== 'undefined' && hp < 100) hp = 100;
+                if (typeof armor !== 'undefined' && armor < 100) armor = 100;
+                if (typeof player !== 'undefined') {
+                  if (typeof player.hp !== 'undefined') player.hp = 100;
+                  if (typeof player.health !== 'undefined') player.health = 100;
+                  if (typeof player.armor !== 'undefined') player.armor = 100;
+                }
+                const hpEl = document.getElementById('hp');
+                const arEl = document.getElementById('armor');
+                if (hpEl) hpEl.textContent = '100';
+                if (arEl) arEl.textContent = '100';
+
+                if (!drivingTruck && typeof truckInstances !== 'undefined' && typeof camera !== 'undefined') {
+                  let near = false;
+                  truckInstances.forEach(tr => {
+                    if (Math.hypot(camera.position.x - tr.group.position.x, camera.position.z - tr.group.position.z) < 6.0) near = true;
+                  });
+                  driveBtn.style.display = near ? 'block' : 'none';
+                }
+
+                if (drivingTruck) {
+                  driveBtn.style.display = 'block';
+                  const targetSpeed = -joyY * 0.48;
+                  carSpeed += (targetSpeed - carSpeed) * 0.12;
+                  if (Math.abs(carSpeed) > 0.01) {
+                    drivingTruck.rotY -= joyX * 0.045 * (carSpeed >= 0 ? 1 : -1);
+                  }
+                  const nx = drivingTruck.group.position.x + Math.sin(drivingTruck.rotY) * carSpeed;
+                  const nz = drivingTruck.group.position.z + Math.cos(drivingTruck.rotY) * carSpeed;
+
+                  if (Math.hypot(nx, nz) < 95) {
+                    drivingTruck.group.position.x = nx;
+                    drivingTruck.group.position.z = nz;
+                    drivingTruck.x = nx;
+                    drivingTruck.z = nz;
+                  }
+                  const gy = typeof groundHeightAt === 'function' ? groundHeightAt(drivingTruck.group.position.x, drivingTruck.group.position.z) : 0;
+                  drivingTruck.group.position.y = gy;
+                  drivingTruck.group.rotation.y = drivingTruck.rotY;
+
+                  camera.position.set(
+                    drivingTruck.group.position.x - Math.sin(drivingTruck.rotY) * 6.5,
+                    gy + 3.6,
+                    drivingTruck.group.position.z - Math.cos(drivingTruck.rotY) * 6.5
+                  );
+                  camera.lookAt(
+                    drivingTruck.group.position.x + Math.sin(drivingTruck.rotY) * 8,
+                    gy + 1.5,
+                    drivingTruck.group.position.z + Math.cos(drivingTruck.rotY) * 8
+                  );
+
+                  if (typeof bots !== 'undefined' && Array.isArray(bots) && Math.abs(carSpeed) > 0.12) {
+                    bots.forEach(b => {
+                      const bObj = b.mesh || b.group || b;
+                      if (bObj && bObj.position && !b.dead) {
+                        const dist = Math.hypot(bObj.position.x - drivingTruck.group.position.x, bObj.position.z - drivingTruck.group.position.z);
+                        if (dist < 3.2) {
+                          b.hp = 0;
+                          b.health = 0;
+                        }
+                      }
+                    });
+                  }
+                }
+              } catch(e) {}
+            }, 30);
+          })();
           </script>
           </body>
           """
-          html = html.replace("</body>", god_mode_script)
+          html = html.replace("</body>", mod_script)
 
           with open("app/src/main/assets/index.html", "w", encoding="utf-8") as f:
               f.write(html)
@@ -97,7 +204,6 @@ jobs:
               im = Image.open("icon.png").convert("RGB").resize((192, 192))
               im.save("app/src/main/res/drawable/icon.png")
           else:
-              def get_font(size):
                   for p in ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
                             "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"):
                       if os.path.exists(p): return ImageFont.truetype(p, size)
@@ -108,7 +214,7 @@ jobs:
               d.text((22, 62), "UY-13", font=get_font(48), fill=(255, 255, 255))
               icon.save("app/src/main/res/drawable/icon.png")
 
-          vcode = os.environ.get("VER_CODE", "7")
+          vcode = os.environ.get("VER_CODE", "8")
           ns = base64.b64decode("aHR0cDovL3NjaGVtYXMuYW5kcm9pZC5jb20vYXBrL3Jlcy9hbmRyb2lk").decode("utf-8")
           manifest = f'''<?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="{ns}"
